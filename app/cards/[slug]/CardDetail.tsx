@@ -133,7 +133,10 @@ export default function CardDetail({ card, variants, initialLanguage = "EN" }: {
     <main className="detail-shell">
       <header className="detail-nav">
         <Link className="brand" href="/cards"><span className="brand__mark">M</span><span>MYTCG</span><strong>HUB</strong></Link>
-        <Link className="back-link" href="/cards">← Retour aux cartes</Link>
+        <Link className="back-link" href="/cards">
+          <span className="back-link__icon" aria-hidden="true">←</span>
+          <span><small>Catalogue</small>Retour aux cartes</span>
+        </Link>
         <GameIdentity />
         <WantedProfileButton user={user} onClick={() => setAuthOpen(true)} />
       </header>

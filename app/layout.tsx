@@ -11,8 +11,29 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "MYTCG HUB | Catalogue de cartes",
-  description: "Parcourez, comparez et collectionnez vos cartes TCG.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://mytcghub.com"),
+  title: {
+    default: "MYTCG HUB | One Piece Card Game",
+    template: "%s | MYTCG HUB",
+  },
+  description: "Catalogue et collection One Piece Card Game: cartes, extensions, raretés et versions françaises, anglaises et japonaises.",
+  applicationName: "MYTCG HUB",
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: "MYTCG HUB",
+    title: "MYTCG HUB | One Piece Card Game",
+    description: "Catalogue et collection One Piece Card Game : cartes, extensions, raretés et versions françaises, anglaises et japonaises.",
+  },
+  twitter: {
+    card: "summary",
+    title: "MYTCG HUB | One Piece Card Game",
+    description: "Catalogue et collection One Piece Card Game.",
+  },
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+    other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } : undefined,
+  },
 };
 
 export default function RootLayout({

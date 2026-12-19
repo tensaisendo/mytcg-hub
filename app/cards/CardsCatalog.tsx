@@ -588,6 +588,7 @@ export default function CardsCatalog({ cards, pageCount = 1, initialPage = 1, in
 }
 
 function ExtensionsView({ extensions: summaries, language, ownedCardIds, authenticated, onLogin }: { extensions: ExtensionSummary[]; language: CardLanguage; ownedCardIds: Set<string>; authenticated: boolean; onLogin: () => void }) {
+  const router = useRouter();
   const extensionFamily = (code: string) => {
     const normalized = code.toUpperCase();
     if (normalized.startsWith("ST")) return { key: "st", label: "Starter Deck" };
@@ -647,7 +648,20 @@ function ExtensionsView({ extensions: summaries, language, ownedCardIds, authent
           const family = extensionFamily(extension.code);
           const imageUrl = getStrapiImageUrl(extension.image, "medium");
           return (
-            <article className={`extension-card extension-card--${family.key}`} key={extension.name} style={extensionTheme(extension.code, extension.name)}>
+            <article
+              aria-label={extension.slug ? `Ouvrir l'extension ${extension.displayName}` : undefined}
+              className={`extension-card extension-card--${family.key}${extension.slug ? " is-clickable" : ""}`}
+              key={extension.name}
+              role={extension.slug ? "link" : undefined}
+              style={extensionTheme(extension.code, extension.name)}
+              tabIndex={extension.slug ? 0 : undefined}
+              onClick={() => extension.slug && router.push(`/sets/${extension.slug}?lang=${language}`)}
+              onKeyDown={(event) => {
+                if (!extension.slug || (event.key !== "Enter" && event.key !== " ")) return;
+                event.preventDefault();
+                router.push(`/sets/${extension.slug}?lang=${language}`);
+              }}
+            >
               <div className={`extension-card__media${imageUrl ? "" : " is-empty"}`}>
                 {imageUrl
                   ? <Image src={imageUrl} alt={extension.displayName} fill unoptimized sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 25vw" />
@@ -662,7 +676,8 @@ function ExtensionsView({ extensions: summaries, language, ownedCardIds, authent
                   <strong>{progress}%</strong>
                 </div>
                 <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
-                <div className="extension-card__actions">
+                <div className="extension-card__actions" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                  {extension.slug && <Link href={`/sets/${extension.slug}?lang=${language}`}>Détails</Link>}
                   <Link href={`/cards?set=${encodeURIComponent(extension.code)}&lang=${language}`}>Voir les cartes</Link>
                   {!authenticated && <button type="button" onClick={onLogin}>Se connecter</button>}
                 </div>

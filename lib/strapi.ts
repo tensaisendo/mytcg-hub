@@ -26,12 +26,49 @@ export type CardLanguage = "FR" | "EN" | "JP";
 export type ExtensionSummary = {
   language?: CardLanguage;
   name: string;
+  slug?: string | null;
   labelFr?: string | null;
   labelJp?: string | null;
   code: string;
   image?: CardImage | null;
   count: number;
   printingIds: string[];
+};
+
+export type SetProduct = {
+  documentId: string;
+  language: CardLanguage;
+  name: string;
+  labelFr?: string | null;
+  labelJp?: string | null;
+  slug: string;
+  code: string;
+  releaseDate?: string | null;
+  preReleaseDate?: string | null;
+  productType?: "BOOSTER" | "STARTER_DECK" | "PREMIUM_BOOSTER" | "EXTRA_BOOSTER" | "OTHER" | null;
+  msrp?: string | null;
+  contents?: string | null;
+  rarityBreakdown?: string | null;
+  officialNotes?: string | null;
+  officialProductUrl?: string | null;
+  image?: CardImage | null;
+  productImages?: CardImage[] | null;
+};
+
+export type SetHighlight = {
+  documentId: string;
+  slug: string | null;
+  cardId: string;
+  displayCode: string | null;
+  name: string;
+  image: CardImage | null;
+  rarity: CardRelation | null;
+  treatment: CardRelation | null;
+};
+
+export type SitemapCardEntry = {
+  slug: string;
+  updatedAt?: string;
 };
 
 export function getTreatmentLabel(treatment: CardRelation | null | undefined) {
@@ -127,6 +164,84 @@ export async function fetchExtensionSummaries(language: CardLanguage): Promise<E
   return payload.data;
 }
 
+export async function fetchSetBySlug(slug: string): Promise<SetProduct | null> {
+  const params = new URLSearchParams({
+    "filters[slug][$eq]": slug,
+    "pagination[pageSize]": "1",
+  });
+  ["language", "name", "labelFr", "labelJp", "slug", "code", "releaseDate", "preReleaseDate", "productType", "msrp", "contents", "rarityBreakdown", "officialNotes", "officialProductUrl"].forEach(
+    (field, index) => params.set(`fields[${index}]`, field),
+  );
+  ["image", "productImages"].forEach((field) => {
+    params.set(`populate[${field}][fields][0]`, "url");
+    params.set(`populate[${field}][fields][1]`, "alternativeText");
+    params.set(`populate[${field}][fields][2]`, "formats");
+  });
+  const response = await fetchWithRetry(`${STRAPI_URL}/api/sets?${params}`, { next: { revalidate: 3600 } }, "Strapi set product");
+  const payload = await response.json() as { data: SetProduct[] };
+  return payload.data[0] || null;
+}
+
+export async function fetchSetEditions(code: string): Promise<SetProduct[]> {
+  const params = new URLSearchParams({
+    "filters[code][$eq]": code,
+    "filters[isLegacy][$eq]": "false",
+    "pagination[pageSize]": "10",
+  });
+  ["language", "name", "labelFr", "labelJp", "slug", "code"].forEach(
+    (field, index) => params.set(`fields[${index}]`, field),
+  );
+  const response = await fetchWithRetry(`${STRAPI_URL}/api/sets?${params}`, { next: { revalidate: 3600 } }, "Strapi set editions");
+  const payload = await response.json() as { data: SetProduct[] };
+  return payload.data;
+}
+
+const HIGHLIGHT_RARITIES = new Set(["L", "LEADER", "SR", "SEC", "SP", "TR", "TREASURE RARE", "SPECIAL"]);
+
+function isSetHighlight(item: SetHighlight) {
+  const rarity = item.rarity?.name?.trim().toUpperCase() || "";
+  const treatment = item.treatment?.name?.trim().toUpperCase() || "";
+  return HIGHLIGHT_RARITIES.has(rarity) || /MANGA|PARALLEL|ALTERNATE|SPECIAL/.test(treatment);
+}
+
+export async function fetchSetHighlights(set: SetProduct): Promise<SetHighlight[]> {
+  const localized = set.language !== "EN";
+  const endpoint = localized ? "card-printings" : "cards";
+  const params = new URLSearchParams({
+    "pagination[pageSize]": "100",
+    "sort[0]": "cardId:asc",
+    "filters[set][documentId][$eq]": set.documentId,
+  });
+  if (localized) params.set("filters[language][$eq]", set.language);
+  ["slug", "cardId", "displayCode", "name"].forEach((field, index) => params.set(`fields[${index}]`, field));
+  params.set("populate[image][fields][0]", "url");
+  params.set("populate[image][fields][1]", "alternativeText");
+  params.set("populate[treatment][fields][0]", "name");
+  params.set("populate[treatment][fields][1]", "labelFr");
+  if (localized) {
+    params.set("populate[card][populate][rarity][fields][0]", "name");
+    params.set("populate[card][populate][rarity][fields][1]", "labelFr");
+  } else {
+    params.set("populate[rarity][fields][0]", "name");
+    params.set("populate[rarity][fields][1]", "labelFr");
+  }
+  if (localized) {
+    params.set("populate[card][fields][0]", "slug");
+  }
+  const response = await fetchWithRetry(`${STRAPI_URL}/api/${endpoint}?${params}`, { next: { revalidate: 3600 } }, "Strapi set highlights");
+  const payload = await response.json() as { data?: Array<SetHighlight & { card?: { slug?: string | null; rarity?: CardRelation | null } | null }> };
+  const highlights = (payload.data || []).map((item) => ({
+    ...item,
+    slug: item.slug || item.card?.slug || null,
+    rarity: localized ? item.card?.rarity || null : item.rarity,
+  })).filter(isSetHighlight);
+  const priority = (item: SetHighlight) => {
+    const rarity = item.rarity?.name?.toUpperCase() || "";
+    return rarity === "L" || rarity === "LEADER" ? 0 : rarity === "SEC" ? 1 : rarity === "SP" || rarity === "TR" ? 2 : rarity === "SR" ? 3 : 4;
+  };
+  return highlights.sort((a, b) => priority(a) - priority(b) || a.cardId.localeCompare(b.cardId, undefined, { numeric: true }));
+}
+
 async function fetchWithRetry(url: string, init: RequestInit, label: string, attempts = 4) {
   let lastError: unknown;
 
@@ -137,6 +252,18 @@ async function fetchWithRetry(url: string, init: RequestInit, label: string, att
       return response;
     } catch (error) {
       lastError = error;
+      // A local Strapi process may bind to localhost only while a previous
+      // development server still points at 127.0.0.1. Keep local previews
+      // available without changing the production URL configuration.
+      if (url.includes("127.0.0.1")) {
+        try {
+          const fallback = await fetch(url.replace("127.0.0.1", "localhost"), init);
+          if (!fallback.ok) throw new Error(`${label} request failed (${fallback.status})`);
+          return fallback;
+        } catch (fallbackError) {
+          lastError = fallbackError;
+        }
+      }
       const code = (error as { cause?: { code?: string } })?.cause?.code;
       if (attempt < attempts && (!code || FETCH_RETRY_ERRORS.has(code))) {
         await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
@@ -488,6 +615,26 @@ export async function fetchCards(language?: CardLanguage): Promise<Card[]> {
     ? await fetchPrintings(undefined, language)
     : [];
   return attachPrintings(cards, printings);
+}
+
+export async function fetchCardSitemapEntries(): Promise<SitemapCardEntry[]> {
+  const pageSize = 100;
+  const fetchPage = async (page: number) => {
+    const params = new URLSearchParams({
+      "pagination[page]": String(page),
+      "pagination[pageSize]": String(pageSize),
+      "fields[0]": "slug",
+      "fields[1]": "updatedAt",
+      "filters[slug][$notNull]": "true",
+    });
+    const response = await fetchWithRetry(`${STRAPI_URL}/api/cards?${params}`, { next: { revalidate: 86400 } }, "Strapi card sitemap");
+    return response.json() as Promise<{ data: SitemapCardEntry[]; meta: { pagination: { pageCount: number } } }>;
+  };
+  const firstPage = await fetchPage(1);
+  const extraPages = await Promise.all(
+    Array.from({ length: Math.max(0, firstPage.meta.pagination.pageCount - 1) }, (_, index) => fetchPage(index + 2)),
+  );
+  return [firstPage, ...extraPages].flatMap((page) => page.data).filter((card) => Boolean(card.slug));
 }
 
 export async function fetchCardBySlug(slug: string): Promise<Card | null> {

@@ -56,6 +56,14 @@ price automatically. Existing prices and EN cards are preserved.
 
 The deployment prerequisites are tracked in [docs/PREPRODUCTION.md](docs/PREPRODUCTION.md).
 
+### SEO deployment
+
+Before the public deployment, set `NEXT_PUBLIC_SITE_URL=https://mytcghub.com`.
+After deployment, add the Google Search Console and Bing Webmaster verification
+values as `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` and
+`NEXT_PUBLIC_BING_SITE_VERIFICATION`, redeploy, then submit
+`https://mytcghub.com/sitemap.xml` to both services.
+
 Run `npm run` to list the available project commands.
 
 ### Add new cards or series from Media Library images
